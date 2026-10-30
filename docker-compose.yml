@@ -55,18 +55,18 @@ services:
 
   iot-simulator:
     profiles: ["fullstack"]
-    image: python:3.11-slim
+    build:
+      context: ../oujai-iot-simulator
+      dockerfile: Dockerfile
+    image: oujai-iot-simulator:local
     container_name: oujai-iot-simulator
-    working_dir: /app
-    volumes:
-      - ../oujai-iot-simulator:/app:ro
     depends_on:
       - mosquitto
     environment:
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: "1883"
       SIM_DRY_RUN: "false"
-    command: ["python3", "-m", "simulator.publisher", "--cycles", "100"]
+    command: ["python", "-m", "simulator.publisher", "--cycles", "100"]
     networks:
       - oujai-net
 
