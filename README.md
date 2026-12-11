@@ -37,7 +37,7 @@ $envText = Get-Content .env -Raw
 $envText = $envText.Replace("replace_with_random_hex_admin_password", $adminPassword)
 $envText = $envText.Replace("replace_with_random_hex_app_password", $appPassword)
 $envText = $envText.Replace("replace_with_random_hex_jwt_secret", $jwtSecret)
-Set-Content .env $envText
+[System.IO.File]::WriteAllText((Join-Path $PWD ".env"), $envText, [System.Text.UTF8Encoding]::new($false))
 docker compose config
 docker compose up --build -d
 docker compose ps
