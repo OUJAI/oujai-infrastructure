@@ -33,7 +33,7 @@ services:
   backend-init:
     image: oujai-backend:local
     build:
-      context: ../oujai-backend
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
       dockerfile: Dockerfile
     restart: "no"
     depends_on:
@@ -74,7 +74,7 @@ services:
   backend-seed:
     image: oujai-backend:local
     build:
-      context: ../oujai-backend
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
       dockerfile: Dockerfile
     restart: "no"
     depends_on:
@@ -111,7 +111,7 @@ services:
   backend:
     image: oujai-backend:local
     build:
-      context: ../oujai-backend
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
