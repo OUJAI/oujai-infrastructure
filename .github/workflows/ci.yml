@@ -35,6 +35,17 @@ jobs:
           printf '%s' 'ci-only-postgres-password' > secrets/postgres_password.txt
           printf '%s' 'ci-only-app-password' > secrets/app_db_password.txt
           printf '%s' 'ci-only-jwt-secret-at-least-32-characters' > secrets/jwt_secret_key.txt
+      - name: Validate PowerShell secret migration helper
+        shell: pwsh
+        run: |
+          Copy-Item .env.example .env
+          ./scripts/migrate_env_to_file_secrets.ps1
+          if (Select-String -Path .env -Pattern '^(POSTGRES_PASSWORD|APP_DB_PASSWORD|JWT_SECRET_KEY)=') {
+            throw "A plaintext secret assignment remained in .env."
+          }
+          if (-not (Select-String -Path .env -Pattern '^POSTGRES_PASSWORD_FILE=')) {
+            throw "PostgreSQL secret file path was not preserved."
+          }
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
       - name: Verify service credential boundaries and hardening
