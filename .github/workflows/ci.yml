@@ -15,12 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BACKEND_BUILD_CONTEXT: ./oujai-backend
+      POSTGRES_PORT: "55432"
+      BACKEND_PORT: "18000"
     steps:
       - uses: actions/checkout@v4
       - name: Check out backend build context
         uses: actions/checkout@v4
         with:
           repository: OUJAI/oujai-backend
+          ref: phase-2.1-backend-hardening-agent
           path: oujai-backend
       - name: Validate shell scripts
         run: |
@@ -84,6 +87,36 @@ jobs:
 
           print("PASS: Compose service credential boundaries and runtime hardening.")
           PY
+      - name: Start isolated Compose stack and verify backend readiness
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml up --build -d
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:18000/api/v1/health > /tmp/oujai-health.json; then
+              ready=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker compose --env-file .env.example -f docker-compose.yml logs --no-color
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+
+          with open("/tmp/oujai-health.json", encoding="utf-8") as handle:
+              health = json.load(handle)
+
+          assert health["status"] == "healthy", health
+          assert health["database"] == "connected", health
+          assert health["total_beds"] == 30, health
+          assert health["departments"] == {"ER": 10, "ICU": 8, "GW": 12}, health
+          print("PASS: isolated Compose stack initialized PostgreSQL and served the 30-bed health inventory.")
+          PY
+      - name: Stop isolated Compose stack
+        if: always()
+        run: docker compose --env-file .env.example -f docker-compose.yml down -v --remove-orphans
       - name: Ensure retired MQTT services are not active
         run: |
           if grep -Eiq 'mosquitto|mqtt|iot-simulator' docker-compose.yml; then
