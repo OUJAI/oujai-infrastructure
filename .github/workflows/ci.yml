@@ -1,0 +1,28 @@
+name: oujai-infrastructure-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell scripts
+        run: |
+          bash -n scripts/healthcheck.sh
+          bash -n scripts/bootstrap_oujai_github.sh
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+      - name: Ensure retired MQTT services are not active
+        run: |
+          if grep -Eiq 'mosquitto|mqtt|iot-simulator' docker-compose.yml; then
+            echo "Retired MQTT components found in active Compose stack."
+            exit 1
+          fi
