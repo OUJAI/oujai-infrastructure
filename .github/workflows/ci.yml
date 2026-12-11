@@ -12,6 +12,8 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      BACKEND_BUILD_CONTEXT: ./oujai-backend
     steps:
       - uses: actions/checkout@v4
       - name: Check out backend build context
