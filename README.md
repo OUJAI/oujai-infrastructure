@@ -30,14 +30,20 @@ From the infrastructure repository:
 
 ~~~powershell
 Copy-Item .env.example .env
-$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
-(Get-Content .env -Raw).Replace("replace_with_at_least_32_random_characters", $secret) | Set-Content .env
+$adminPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+$appPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+$jwtSecret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+$envText = Get-Content .env -Raw
+$envText = $envText.Replace("replace_with_random_hex_admin_password", $adminPassword)
+$envText = $envText.Replace("replace_with_random_hex_app_password", $appPassword)
+$envText = $envText.Replace("replace_with_random_hex_jwt_secret", $jwtSecret)
+Set-Content .env $envText
 docker compose config
 docker compose up --build -d
 docker compose ps
 ~~~
 
-The backend container waits for PostgreSQL health, applies Alembic migrations, seeds the canonical 30-bed inventory idempotently, and starts Uvicorn as a non-root user.
+The backend waits for PostgreSQL health, bootstraps a restricted application DB role, applies Alembic migrations with the owner account, grants the runtime role least-privilege access (including no UPDATE/DELETE on the audit table), seeds the canonical 30-bed inventory, and starts Uvicorn as a non-root user.
 
 ## Verification
 
@@ -88,4 +94,5 @@ Do not run down -v unless you intentionally want to delete the local database.
 - .env is local-only and must never be committed.
 - Bed-state updates require a verified JWT and a role authorized by backend policy.
 - The backend derives actor identity and role from the database-backed token subject; client-supplied actor fields are rejected.
+- The backend uses a restricted PostgreSQL role. The migration owner credentials are used only for bootstrap/migrations; the runtime role cannot update/delete audit rows.
 - Bed updates and audit inserts share one transaction. PostgreSQL row locks serialize concurrent changes.
