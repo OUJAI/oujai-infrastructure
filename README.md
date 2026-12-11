@@ -56,6 +56,14 @@ docker compose ps
 
 The secret files are ignored by Git. Do not paste their contents into chat, logs, or commits. The `.env` file contains paths and non-secret settings only.
 
+If you already have an older `.env` containing `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, and `JWT_SECRET_KEY` as plain values, do not overwrite it with the example. Run the migration helper once; it writes those values into the ignored secret files, replaces the plain-value entries with file-path entries, and never prints the values:
+
+~~~powershell
+.\\scripts\\migrate_env_to_file_secrets.ps1
+docker compose config
+~~~
+
+
 ## Startup sequence and credential boundaries
 
 Compose starts the services in this order:
