@@ -105,8 +105,12 @@ Invoke-RestMethod http://localhost:8000/api/v1/beds -Headers $headers
 Use a unique Compose project name and non-conflicting host ports. This creates a separate volume and containers without touching the normal `oujai-digital-twin` stack:
 
 ~~~powershell
+$env:POSTGRES_PORT = "55432"
+$env:BACKEND_PORT = "18000"
 docker compose -p oujai-phase2-test -f docker-compose.yml up --build -d
 docker compose -p oujai-phase2-test -f docker-compose.yml ps
+Remove-Item Env:POSTGRES_PORT
+Remove-Item Env:BACKEND_PORT
 ~~~
 
 Remove only the disposable test stack when finished:
