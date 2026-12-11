@@ -3,14 +3,15 @@ name: oujai-digital-twin
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: oujai-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-oujai_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_USER: ${POSTGRES_USER:-oujai_owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: ${POSTGRES_DB:-oujai_db}
+    secrets:
+      - postgres_password
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,30 +22,118 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    mem_limit: 1g
+    cpus: 1.5
+    networks:
+      - oujai-net
+
+  backend-init:
+    image: oujai-backend:local
+    build:
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - >-
+        python -m app.db.bootstrap_roles &&
+        alembic upgrade head &&
+        python -m app.db.grant_app_permissions
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      POSTGRES_USER: ${POSTGRES_USER:-oujai_owner}
+      POSTGRES_DB: ${POSTGRES_DB:-oujai_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      APP_DB_USER: ${APP_DB_USER:-oujai_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
+    secrets:
+      - postgres_password
+      - app_db_password
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - oujai-net
+
+  backend-seed:
+    image: oujai-backend:local
+    build:
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      backend-init:
+        condition: service_completed_successfully
+    command:
+      - python
+      - -m
+      - app.db.seed
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_DB_USER: ${APP_DB_USER:-oujai_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
+      POSTGRES_DB: ${POSTGRES_DB:-oujai_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      JWT_SECRET_KEY_FILE: /run/secrets/jwt_secret_key
+    secrets:
+      - app_db_password
+      - jwt_secret_key
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    mem_limit: 512m
+    cpus: 1.0
     networks:
       - oujai-net
 
   backend:
+    image: oujai-backend:local
     build:
-      context: ../oujai-backend
+      context: ${BACKEND_BUILD_CONTEXT:-../oujai-backend}
       dockerfile: Dockerfile
-    container_name: oujai-backend
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      backend-seed:
+        condition: service_completed_successfully
     environment:
       APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-oujai_app}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-oujai_db}
-      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-oujai_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-oujai_db}
-      POSTGRES_USER: ${POSTGRES_USER:-oujai_user}
       APP_DB_USER: ${APP_DB_USER:-oujai_app}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (at least 32 characters)}
+      APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
+      POSTGRES_DB: ${POSTGRES_DB:-oujai_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      JWT_SECRET_KEY_FILE: /run/secrets/jwt_secret_key
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-5000}
+    secrets:
+      - app_db_password
+      - jwt_secret_key
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     healthcheck:
       test:
         - CMD
@@ -55,6 +144,16 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    mem_limit: 512m
+    cpus: 1.0
     networks:
       - oujai-net
 
@@ -64,3 +163,11 @@ networks:
 
 volumes:
   postgres_data:
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password.txt}
+  app_db_password:
+    file: ${APP_DB_PASSWORD_FILE:-./secrets/app_db_password.txt}
+  jwt_secret_key:
+    file: ${JWT_SECRET_FILE:-./secrets/jwt_secret_key.txt}
