@@ -1,4 +1,5 @@
 .env
+secrets/
 postgres_data/
 mosquitto/data/
 mosquitto/log/
