@@ -34,6 +34,56 @@ jobs:
           printf '%s' 'ci-only-jwt-secret-at-least-32-characters' > secrets/jwt_secret_key.txt
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+      - name: Verify service credential boundaries and hardening
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config --format json > /tmp/oujai-compose.json
+          python - <<'PY'
+          import json
+
+          with open("/tmp/oujai-compose.json", encoding="utf-8") as handle:
+              config = json.load(handle)
+
+          services = config["services"]
+          backend = services["backend"]
+          init = services["backend-init"]
+          seed = services["backend-seed"]
+
+          def environment(service):
+              return service.get("environment", {})
+
+          backend_env = environment(backend)
+          init_env = environment(init)
+          seed_env = environment(seed)
+
+          assert "POSTGRES_PASSWORD_FILE" not in backend_env
+          assert "POSTGRES_USER" not in backend_env
+          assert "MIGRATION_DATABASE_URL" not in backend_env
+          assert "APP_DB_PASSWORD_FILE" in backend_env
+          assert "JWT_SECRET_KEY_FILE" in backend_env
+
+          assert "POSTGRES_PASSWORD_FILE" in init_env
+          assert "APP_DB_PASSWORD_FILE" in init_env
+          assert "JWT_SECRET_KEY_FILE" not in init_env
+
+          assert "POSTGRES_PASSWORD_FILE" not in seed_env
+          assert "POSTGRES_USER" not in seed_env
+          assert "APP_DB_PASSWORD_FILE" in seed_env
+          assert "JWT_SECRET_KEY_FILE" in seed_env
+
+          for name, service in services.items():
+              assert "container_name" not in service, f"Fixed container_name found on {name}"
+
+          for name in ("backend",):
+              assert services[name].get("read_only") is True
+              assert "ALL" in services[name].get("cap_drop", [])
+              assert any("no-new-privileges:true" in item for item in services[name].get("security_opt", []))
+
+          for name in ("backend", "postgres"):
+              for port in services[name].get("ports", []):
+                  assert port.get("host_ip") == "127.0.0.1", f"{name} port is not localhost-bound"
+
+          print("PASS: Compose service credential boundaries and runtime hardening.")
+          PY
       - name: Ensure retired MQTT services are not active
         run: |
           if grep -Eiq 'mosquitto|mqtt|iot-simulator' docker-compose.yml; then
