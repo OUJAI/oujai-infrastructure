@@ -14,10 +14,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check out backend build context
+        uses: actions/checkout@v4
+        with:
+          repository: OUJAI/oujai-backend
+          path: oujai-backend
       - name: Validate shell scripts
         run: |
           bash -n scripts/healthcheck.sh
           bash -n scripts/bootstrap_oujai_github.sh
+      - name: Create disposable Compose secret files
+        run: |
+          mkdir -p secrets
+          printf '%s' 'ci-only-postgres-password' > secrets/postgres_password.txt
+          printf '%s' 'ci-only-app-password' > secrets/app_db_password.txt
+          printf '%s' 'ci-only-jwt-secret-at-least-32-characters' > secrets/jwt_secret_key.txt
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
       - name: Ensure retired MQTT services are not active
