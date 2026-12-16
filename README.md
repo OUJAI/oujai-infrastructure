@@ -69,8 +69,8 @@ docker compose config
 Compose starts the services in this order:
 
 1. PostgreSQL starts with its owner password mounted as a file secret.
-2. `backend-init` waits for PostgreSQL health, creates/updates the restricted runtime role, applies Alembic migrations as the owner, and applies explicit least-privilege grants. It receives the owner and runtime DB secrets, but no JWT secret.
-3. `backend-seed` waits for initialization, seeds the canonical 30-bed inventory using only runtime DB credentials, and receives the JWT secret because the shared application configuration validates it.
+2. `backend-init` waits for PostgreSQL health, creates/updates the restricted runtime role, applies Alembic migrations as the owner, seeds the approved 13-table directory (ER/ICU/GW = 10/8/12) using migration-owner credentials, and applies explicit least-privilege grants. It receives the owner and runtime DB secrets, but no JWT secret.
+3. `backend-seed` retains the legacy compatibility inventory seed using only runtime DB credentials. The approved schema is seeded separately by `backend-init`; do not confuse the two inventories.
 4. `backend` starts Uvicorn with only the runtime DB and JWT secrets. The owner password and migration credentials are never passed to the long-running API container.
 
 The API and PostgreSQL ports bind to localhost only. The API and one-shot backend tasks run read-only with a temporary `/tmp`, dropped Linux capabilities, no-new-privileges, and resource limits. Container names are Compose-generated so isolated project names can be used for testing.
@@ -82,7 +82,7 @@ docker compose ps
 docker compose logs backend-init --tail 100
 docker compose logs backend-seed --tail 100
 docker compose logs backend --tail 100
-Invoke-RestMethod http://localhost:8000/api/v1/health
+Invoke-RestMethod http://localhost:8000/api/v1/approved/health
 ~~~
 
 Expected health inventory: ER=10, ICU=8, GW=12, total=30. Health is read from PostgreSQL, not an in-memory fallback.
@@ -92,20 +92,20 @@ Expected health inventory: ER=10, ICU=8, GW=12, total=30. Health is read from Po
 After the stack is healthy, run the user-management command inside the backend container:
 
 ~~~powershell
-docker compose exec backend python -m app.db.create_user --username admin --role ADMIN
+docker compose run --rm -it backend-init python -m app.db.create_approved_user --name "OUJAI Administrator" --email admin@example.test --role ADMIN
 ~~~
 
 The command prompts for a password (minimum 12 characters). Do not put credentials in shell history or commit them.
 
 ## Authentication
 
-Obtain a short-lived access token:
+Obtain a short-lived approved-schema access token:
 
 ~~~powershell
-$body = @{ username = "admin"; password = "YOUR_PASSWORD" } | ConvertTo-Json
-$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/v1/auth/token -ContentType "application/json" -Body $body).access_token
+$body = @{ email = "admin@example.test"; password = "YOUR_PASSWORD" } | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/v1/approved/auth/token -ContentType "application/json" -Body $body).access_token
 $headers = @{ Authorization = "Bearer $token" }
-Invoke-RestMethod http://localhost:8000/api/v1/beds -Headers $headers
+Invoke-RestMethod http://localhost:8000/api/v1/approved/beds -Headers $headers
 ~~~
 
 ## Isolated test stack

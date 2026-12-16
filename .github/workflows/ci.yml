@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: OUJAI/oujai-backend
-          ref: phase-2.1-backend-hardening-agent
+          ref: feat/approved-db13-production-alignment
           path: oujai-backend
       - name: Validate shell scripts
         run: |
@@ -78,6 +78,9 @@ jobs:
           assert "POSTGRES_PASSWORD_FILE" in init_env
           assert "APP_DB_PASSWORD_FILE" in init_env
           assert "JWT_SECRET_KEY_FILE" not in init_env
+          init_command = " ".join(init.get("command", []))
+          assert "alembic upgrade head" in init_command
+          assert "app.db.seed_approved" in init_command
 
           assert "POSTGRES_PASSWORD_FILE" not in seed_env
           assert "POSTGRES_USER" not in seed_env
@@ -103,7 +106,7 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.yml up --build -d
           ready=0
           for attempt in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:18000/api/v1/health > /tmp/oujai-health.json; then
+            if curl --fail --silent http://127.0.0.1:18000/api/v1/approved/health > /tmp/oujai-health.json; then
               ready=1
               break
             fi
@@ -123,7 +126,7 @@ jobs:
           assert health["database"] == "connected", health
           assert health["total_beds"] == 30, health
           assert health["departments"] == {"ER": 10, "ICU": 8, "GW": 12}, health
-          print("PASS: isolated Compose stack initialized PostgreSQL and served the 30-bed health inventory.")
+          print("PASS: isolated Compose stack migrated and seeded the approved 13-table schema, then served the 30-bed approved inventory.")
           PY
       - name: Stop isolated Compose stack
         if: always()

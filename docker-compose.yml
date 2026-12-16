@@ -45,6 +45,7 @@ services:
       - >-
         python -m app.db.bootstrap_roles &&
         alembic upgrade head &&
+        python -m app.db.seed_approved &&
         python -m app.db.grant_app_permissions
     environment:
       APP_ENV: ${APP_ENV:-development}
@@ -139,7 +140,7 @@ services:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/approved/health', timeout=3)"
       interval: 30s
       timeout: 5s
       retries: 3
